@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from static_checker import CheckReport, static_check
 
@@ -203,11 +205,13 @@ class StaticCheckerTests(unittest.TestCase):
 
     def test_static_check_does_not_execute_code(self) -> None:
         # 即使写入危险调用，本函数也只做字符串扫描，不会产生文件副作用。
-        code = "open('should_not_exist.txt', 'w').write('x')\n"
-        report = static_check(code)
-        self.assertTrue(report.passed)
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "should_not_exist.txt"
+            code = f"open({str(target)!r}, 'w').write('x')\n"
+            report = static_check(code)
+            self.assertTrue(report.passed)
+            self.assertFalse(target.exists())
 
 
 if __name__ == "__main__":
     unittest.main()
-

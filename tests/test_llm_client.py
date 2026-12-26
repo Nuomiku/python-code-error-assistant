@@ -68,7 +68,9 @@ class PromptAndPayloadTests(unittest.TestCase):
         for label in ("【问题位置】", "【原因】", "【修改建议】"):
             self.assertIn(label, system)
         self.assertIn("不要重写整段代码", system)
-        self.assertIn("500 个字符以内", system)
+        self.assertIn("480 个字符", system)
+        self.assertIn("不能只写一个行号", system)
+        self.assertIn("纯风格或格式偏好一律不算错误", system)
         self.assertIn("不要为了显得有用而虚构错误", system)
         self.assertIn("未发现确定的问题", system)
 

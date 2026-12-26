@@ -17,7 +17,7 @@ APP_TITLE = "Python 代码错题智能分析助手"
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
-DEFAULT_MODEL = "qwen2.5:3b"
+DEFAULT_MODEL = "qwen2.5-coder:7b"
 DEFAULT_TIMEOUT_SECONDS = 180.0
 DEFAULT_HISTORY_LIMIT = 5
 
@@ -36,7 +36,7 @@ class Settings:
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     temperature: float = 0.1
     top_p: float = 0.8
-    num_predict: int = 700
+    num_predict: int = 900
     num_ctx: int = 4096
     max_code_chars: int = 20000
     max_answer_chars: int = 1000
@@ -83,4 +83,3 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         values, "LLM_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS
     )
     return Settings(base_url=base_url, model=model, timeout_seconds=timeout)
-

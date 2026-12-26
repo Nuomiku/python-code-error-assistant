@@ -19,7 +19,7 @@ Thumbs.db
 # Runtime data: JSON records and automatic corruption backups
 data/*.json
 data/backups/
+data/_selftest/
 
 # Temporary files
 *.tmp
-

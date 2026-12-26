@@ -22,7 +22,7 @@ _HEADER_RE = re.compile(
 
 LIMITATIONS = (
     "只做计数、配对和行首关键字启发式检查，不是完整语法分析，也不执行代码。",
-    "括号检查忽略字符串字面量和 # 注释里的括号；这是简化词法规则，不等同于完整 Python 词法分析。",
+    "字符串与注释遮盖采用简化状态机：支持单/双引号、三引号、反斜杠转义与 # 注释；不解析 f-string 内部表达式和原始字符串的极端边界。",
     "冒号检查只覆盖行首 if/elif/else/for/while/def/class/try/except/finally/with（含 async 变体）；不检查 match/case，也不验证缩进和冒号后的语句。",
     "机械检查通过只表示没有触发上述规则，不代表代码能运行或逻辑正确。",
 )
@@ -99,24 +99,65 @@ class CheckReport:
 def _mask_noncode(code: str) -> str:
     """把字符串与注释替换为空格，同时保持字符下标和换行不变。
 
-    这是入门级的简化预处理：先按行处理 #，再用非贪婪正则遮盖引号内容。
-    更复杂的跨行字符串、转义引号和字符串内 # 的边界在后续测试中继续完善。
+    用一个很小的状态机区分“普通代码 / 字符串 / 注释”：只有普通代码中的
+    引号和 # 才切换状态，所以字符串里的 # 不会再被误当成注释。支持单/双
+    引号、三引号跨行和反斜杠转义；不解析 f-string 内部表达式。
     """
 
-    masked_lines: list[str] = []
-    for raw_line in code.splitlines(keepends=True):
-        newline = ""
-        body = raw_line
-        if body.endswith("\r\n"):
-            newline, body = "\r\n", body[:-2]
-        elif body.endswith(("\n", "\r")):
-            newline, body = body[-1], body[:-1]
-        hash_at = body.find("#")
-        if hash_at != -1:
-            body = body[:hash_at] + " " * (len(body) - hash_at)
-        body = re.sub(r"(['\"]).*?\1", lambda m: " " * len(m.group(0)), body)
-        masked_lines.append(body + newline)
-    return "".join(masked_lines)
+    masked = list(code)
+    quote = ""
+    triple = False
+    index = 0
+    length = len(code)
+    while index < length:
+        char = code[index]
+        if not quote:
+            if char == "#":
+                while index < length and code[index] not in "\r\n":
+                    masked[index] = " "
+                    index += 1
+                continue
+            if char in "'\"":
+                quote = char
+                triple = code.startswith(char * 3, index)
+                width = 3 if triple else 1
+                for offset in range(width):
+                    masked[index + offset] = " "
+                index += width
+                continue
+            index += 1
+            continue
+
+        if char == "\\":
+            masked[index] = " "
+            if index + 1 < length and code[index + 1] not in "\r\n":
+                masked[index + 1] = " "
+                index += 2
+            else:
+                index += 1
+            continue
+        if triple and code.startswith(quote * 3, index):
+            for offset in range(3):
+                masked[index + offset] = " "
+            index += 3
+            quote = ""
+            triple = False
+            continue
+        if not triple and char == quote:
+            masked[index] = " "
+            index += 1
+            quote = ""
+            continue
+        if not triple and char in "\r\n":
+            # 普通单行字符串不能在未转义的换行处继续；交还给普通状态，
+            # 这样后续行仍能被检查（引号是否闭合不在本检查器的承诺范围内）。
+            quote = ""
+            triple = False
+            continue
+        if char not in "\r\n":
+            masked[index] = " "
+        index += 1
+    return "".join(masked)
 
 
 def _position(text: str, index: int) -> tuple[int, int]:
@@ -217,12 +258,15 @@ def _check_colons(masked: str) -> CheckIssue | None:
             if match and not _has_top_level_colon(masked, offset):
                 indent = len(body) - len(stripped)
                 keyword = match.group(1)
-                need = "'else:'" if keyword == "else" else f"{keyword!r} 语句块"
+                if keyword == "else":
+                    message = "else 分支缺少冒号：'else' 后应有 ':'。"
+                else:
+                    message = f"{keyword} 语句缺少冒号：语句块头部末尾应有 ':'。"
                 return CheckIssue(
                     "colon",
                     line_number,
                     indent + 1,
-                    f"{keyword} 语句缺少冒号：{need} 的头部末尾应有 ':'。",
+                    message,
                 )
         for char in body:
             if char in OPEN_TO_CLOSE:
@@ -271,4 +315,3 @@ def static_check(code: str) -> CheckReport:
         issues=issues,
         note=note,
     )
-
